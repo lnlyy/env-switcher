@@ -1,5 +1,7 @@
 # EnvSwitcher
 
+![image-20261202090129373](/Users/yangyang/Library/Application Support/typora-user-images/image-20261202090129373.png)
+
 EnvSwitcher 是一个本地 macOS 菜单栏小工具，用来替代日常命令行切换操作。它提供三类切换：
 
 - **全局 JDK**：调用本机 jenv 切换全局 JDK。
