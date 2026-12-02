@@ -1,7 +1,5 @@
 # EnvSwitcher
 
-![show](./images/show.png)
-
 EnvSwitcher 是一个本地 macOS 菜单栏小工具，用来替代日常命令行切换操作。它提供三类切换：
 
 - **全局 JDK**：调用本机 jenv 切换全局 JDK。
@@ -9,6 +7,8 @@ EnvSwitcher 是一个本地 macOS 菜单栏小工具，用来替代日常命令�
 - **Maven 配置**：切换系统级 `/usr/local/maven/conf/settings.xml` 软链。
 
 它不依赖完整 Xcode。构建只使用 macOS 自带的 `clang`、Cocoa 和 JavaScript for Automation（JXA）。本机当前 `/usr/local/maven/conf` 对当前用户可写，所以切换系统级 Maven 配置不需要 sudo。
+
+<img src="./images/show.png" alt="show" style="zoom: 50%;float:left" />
 
 ## 界面说明
 
