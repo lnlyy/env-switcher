@@ -365,7 +365,7 @@ Paths -> Choose Maven conf Path...
 - 不提交任何 Maven 配置。
 - 只在切换时修改 `~/.jenv/version`、项目 `.java-version`、系统级 `/usr/local/maven/conf/settings.xml` 软链。
 
-Maven 配置文件可能包含私有仓库凭据，因此不要把 `.local-tools/env-switcher` 下的构建产物或本机 Maven 配置提交到 Git。
+Maven 配置文件可能包含私有仓库凭据，因此不要把 `env-switcher` 下的构建产物或本机 Maven 配置提交到 Git。
 
 ## 卸载与清理
 
@@ -373,15 +373,15 @@ Maven 配置文件可能包含私有仓库凭据，因此不要把 `.local-tools
 2. 删除工具目录：
 
    ```zsh
-   rm -rf /Users/yangyang/job/exam-all/.local-tools/env-switcher
+   rm -rf /env-switcher
 ```
 
 3. 如果不需要保留应用记住的路径：
 
    ```zsh
-   defaults delete com.yangyang.envswitcher jenvPath
-   defaults delete com.yangyang.envswitcher mavenConfPath
-   defaults delete com.yangyang.envswitcher selectedProjectPath
+   defaults delete com.xxx.envswitcher jenvPath
+   defaults delete com.xxx.envswitcher mavenConfPath
+   defaults delete com.xxx.envswitcher selectedProjectPath
    ```
 
 卸载应用不会自动回滚已经发生的 JDK 或 Maven 切换结果。
