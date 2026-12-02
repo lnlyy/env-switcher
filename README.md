@@ -1,5 +1,7 @@
 # EnvSwitcher
 
+## 1. 简介
+
 EnvSwitcher 是一个本地 macOS 菜单栏小工具，用来替代日常命令行切换操作。它提供三类切换：
 
 - **全局 JDK**：调用本机 jenv 切换全局 JDK。
@@ -8,9 +10,47 @@ EnvSwitcher 是一个本地 macOS 菜单栏小工具，用来替代日常命令�
 
 它不依赖完整 Xcode。构建只使用 macOS 自带的 `clang`、Cocoa 和 JavaScript for Automation（JXA）。本机当前 `/usr/local/maven/conf` 对当前用户可写，所以切换系统级 Maven 配置不需要 sudo。
 
-<img src="./images/show.png" alt="show" style="zoom: 50%;float:left" />
+<img src="./images/show.png" alt="EnvSwitcher menu" style="zoom: 50%;float:left" />
 
-## 界面说明
+## 2. 快速开始
+
+文档中的 `<repo-path>`、`<project-path>` 和 `<bundle-id>` 都是占位符，请按本机实际值替换。
+
+### 构建
+
+```zsh
+cd <repo-path>
+./Scripts/build.sh
+```
+
+构建脚本会重新生成：
+
+```text
+dist/EnvSwitcher.app
+```
+
+### 签名
+
+本地使用采用 ad hoc 签名：
+
+```zsh
+codesign --force --sign - dist/EnvSwitcher.app
+```
+
+### 启动
+
+```zsh
+open dist/EnvSwitcher.app
+```
+
+如果之前已经运行旧版本，先在菜单里点 `Quit`，再执行 `open`。如果菜单栏仍有旧进程且无法退出，可先结束脚本进程：
+
+```zsh
+pkill -f 'EnvSwitcher.js'
+open dist/EnvSwitcher.app
+```
+
+## 3. 界面说明
 
 应用启动后不会出现在 Dock，只在屏幕右上角菜单栏显示：
 
@@ -22,7 +62,8 @@ JDK 1.8 / Maven nexus
 
 ```text
 Global JDK: 1.8
-Project JDK: not selected
+Project Path: <project-path>
+Project JDK: 17
 Maven: nexus
 ```
 
@@ -38,61 +79,11 @@ Maven: nexus
 - `Refresh`：重新读取 jenv、项目和 Maven 的当前状态。
 - `Quit`：退出菜单栏应用。
 
-## 快速开始
-
-### 1. 构建
-
-```zsh
-cd /env-switcher
-./Scripts/build.sh
-```
-
-构建脚本会重新生成：
-
-```text
-dist/EnvSwitcher.app
-```
-
-### 2. 签名
-
-本地使用采用 ad hoc 签名：
-
-```zsh
-codesign --force --sign - dist/EnvSwitcher.app
-```
-
-### 3. 启动
-
-```zsh
-open dist/EnvSwitcher.app
-```
-
-如果之前已经运行旧版本，先在菜单里点 `Quit`，再执行 `open`。如果菜单栏仍有旧进程且无法退出，可先结束脚本进程：
-
-```zsh
-pkill -f 'EnvSwitcher.js'
-open dist/EnvSwitcher.app
-```
-
-## JDK 切换逻辑
-
-`Paths` 子菜单中的 `Choose jenv Path...` 选择 jenv 可执行文件。默认路径是：
-
-```text
-/opt/homebrew/bin/jenv
-```
-
-选择后会保存到用户偏好，之后版本列表和全局切换命令都会使用这个路径。`Reset Paths` 会恢复默认路径。
+## 4. 全局 JDK / 项目 JDK / Maven 使用说明
 
 ### 全局 JDK
 
-EnvSwitcher 通过以下命令读取版本列表：
-
-```zsh
-/opt/homebrew/bin/jenv versions
-```
-
-菜单会过滤 `system` 和 `oracle64-*`，并按主版本号去重。选择某个版本后，实际执行：
+在 `Global JDK` 子菜单中选择版本后，默认路径下 EnvSwitcher 会执行：
 
 ```zsh
 /opt/homebrew/bin/jenv global <version>
@@ -122,33 +113,13 @@ jenv 会更新：
 
 例如选择 `17.0.14` 时，会写入字符串 `17.0.14`。
 
-已选择的项目路径会保存在 macOS 的用户偏好里，下次启动应用时仍会记住。应用标识是：
+已选择的项目路径会保存在 macOS 的用户偏好里，下次启动应用时仍会记住。如果尚未选择项目，状态行会显示 `Project JDK: not selected`；如果已选择项目但该目录下没有 `.java-version`，状态行会显示 `Project JDK: not set`。
 
-```text
-com.xxxx.envswitcher
-```
+### Maven 配置
 
-如果尚未选择项目，菜单会显示：
+EnvSwitcher 使用系统级 Maven 配置，不使用用户级 `~/.m2/settings.xml`。它按以下规则工作：
 
-```text
-Project JDK: not selected
-```
-
-## Maven 切换逻辑
-
-`Paths` 子菜单中的 `Choose Maven conf Path...` 选择 Maven 配置目录。默认目录是：
-
-```text
-/usr/local/maven/conf
-```
-
-选择后会保存到用户偏好，之后环境文件扫描、当前环境读取和系统级 `settings.xml` 切换都会使用这个目录。`Reset Paths` 会恢复默认目录。
-
-EnvSwitcher 使用系统级 Maven 配置，不使用用户级 `~/.m2/settings.xml`。
-
-它按以下规则工作：
-
-1. 扫描系统级目录中的环境文件：
+1. 扫描配置目录中的环境文件：
 
    ```text
    /usr/local/maven/conf/settings-*.xml
@@ -183,25 +154,18 @@ EnvSwitcher 使用系统级 Maven 配置，不使用用户级 `~/.m2/settings.xm
 
 如果 `/usr/local/maven/conf` 在其他机器上不可写，需要先调整目录权限，或者用管理员身份运行；本实现不会自动请求 sudo。
 
-## 目录结构
+## 5. 自定义路径
 
-| 路径 | 说明 |
-|---|---|
-| `README.md` | 本说明文档 |
-| `Sources/Launcher.m` | Cocoa 启动器，负责调用 `osascript -l JavaScript` |
-| `Resources/EnvSwitcher.js` | 菜单栏界面和切换逻辑 |
-| `Resources/Info.plist` | App 元信息，`LSUIElement=true` 表示不显示 Dock 图标 |
-| `Scripts/build.sh` | 构建脚本 |
-| `Scripts/menu-runtime-test.sh` | 菜单栏运行时检查脚本 |
-| `Scripts/path-settings-test.sh` | 自定义路径设置检查脚本 |
-| `dist/EnvSwitcher.app` | 构建产物 |
+`Paths` 子菜单提供三个操作：
 
-## 路径设置存储
+- `Choose jenv Path...`：选择 jenv 可执行文件。
+- `Choose Maven conf Path...`：选择 Maven 配置目录。
+- `Reset Paths`：恢复两个默认路径。
 
-jenv 和 Maven 路径保存在当前用户的 macOS 偏好域中：
+jenv、Maven 和项目路径保存在当前用户的 macOS 偏好域中：
 
 ```text
-com.xxxx.envswitcher
+<bundle-id>
 ```
 
 使用的键：
@@ -212,27 +176,9 @@ com.xxxx.envswitcher
 | `mavenConfPath` | Maven conf 目录路径 | `/usr/local/maven/conf` |
 | `selectedProjectPath` | 项目 JDK 的项目目录 | 未设置 |
 
-这些设置不需要修改源码，也不需要重启 App；选择完成后菜单会立即刷新。
+选择完成后菜单会立即刷新，不需要修改源码，也不需要重启 App。之后版本列表、全局切换命令、环境文件扫描、当前环境读取和系统级 `settings.xml` 切换都会使用自定义路径。
 
-`dist/` 是生成目录，不需要提交。整个 `.local-tools/` 已被工作区根目录的 `.gitignore` 忽略。
-
-## 技术方案
-
-EnvSwitcher 采用的是轻量原生方案：
-
-- `clang` 编译 `Launcher.m`。
-- `Launcher.m` 启动 `/usr/bin/osascript -l JavaScript`。
-- `EnvSwitcher.js` 通过 JXA 调用 AppKit，创建 `NSStatusItem` 和 `NSMenu`。
-- `Info.plist` 设置 `LSUIElement=true`，所以只显示菜单栏入口。
-
-这个方案的选择原因是：
-
-- 不需要安装完整 Xcode。
-- 不引入 Electron 或其他运行时依赖。
-- 保持工具体积小、启动快。
-- 只操作本机配置文件和本机 jenv 命令。
-
-## 验证方式
+## 6. 验证方式
 
 语法检查：
 
@@ -264,7 +210,7 @@ codesign --verify --deep --strict --verbose=2 dist/EnvSwitcher.app
 
 路径检查会临时创建带空格的测试目录、伪造 jenv 和 Maven 配置，并临时写入应用偏好域；结束后会恢复原偏好并清理测试目录。
 
-## 日志
+### 日志
 
 应用会把启动和菜单状态写到：
 
@@ -275,9 +221,9 @@ codesign --verify --deep --strict --verbose=2 dist/EnvSwitcher.app
 典型内容：
 
 ```text
-MENU_ITEMS=11, STATUS_MENU_SET=yes
+MENU_ITEMS=12, STATUS_MENU_SET=yes
 MENU_TITLE=JDK 1.8 / Maven nexus
-CURRENT_STATE=Global JDK: 1.8, Project JDK: not selected, Maven: nexus
+CURRENT_STATE=Global JDK: 1.8, Project Path: <project-path>, Project JDK: 17, Maven: nexus
 MAVEN_TARGET=/usr/local/maven/conf/settings.xml
 PATH_SETTINGS=jenv=/opt/homebrew/bin/jenv, maven=/usr/local/maven/conf
 JENV_VERSIONS=1.8,11,17,21
@@ -285,7 +231,7 @@ JENV_VERSIONS=1.8,11,17,21
 
 日志只记录当前状态，不记录 Maven 配置文件内容。`/tmp` 会在系统重启后清理。
 
-## 常见问题
+## 7. 常见问题
 
 ### 打开后菜单栏没有变化
 
@@ -330,36 +276,33 @@ ObjC.unwrap(value)
 
 ### JDK 列表显示默认值
 
-检查 jenv 是否安装在：
+检查 jenv 是否安装在默认路径：
 
 ```text
 /opt/homebrew/bin/jenv
 ```
 
-如果路径不同，需要修改 `Resources/EnvSwitcher.js` 顶部的 `jenvPath`。
-```
-
-应改为通过菜单栏的 `Paths -> Choose jenv Path...` 选择实际路径：
+如果路径不同，通过菜单栏选择实际路径：
 
 ```text
 Paths -> Choose jenv Path...
+```
 
 ### Maven 显示 `not set`
 
-表示没有识别到有效的系统级 `settings.xml` 链接。检查：
+表示没有识别到有效的系统级 `settings.xml` 链接。先检查默认路径：
 
 ```text
 /usr/local/maven/conf/settings.xml
 ```
 
-```
-
-应改为通过菜单栏的 `Paths -> Choose Maven conf Path...` 选择实际目录：
+如果配置目录不同，通过菜单栏选择实际目录：
 
 ```text
 Paths -> Choose Maven conf Path...
+```
 
-## 安全与影响范围
+## 8. 安全与影响范围
 
 - 不访问网络。
 - 不修改 `settings-nexus.xml`、`settings-aliyun.xml` 等 Maven 环境文件内容。
@@ -369,21 +312,66 @@ Paths -> Choose Maven conf Path...
 
 Maven 配置文件可能包含私有仓库凭据，因此不要把 `env-switcher` 下的构建产物或本机 Maven 配置提交到 Git。
 
-## 卸载与清理
+## 9. 卸载与清理
 
 1. 在菜单栏点击 `Quit`。
 2. 删除工具目录：
 
    ```zsh
-   rm -rf /env-switcher
-```
+   rm -rf <repo-path>
+   ```
 
 3. 如果不需要保留应用记住的路径：
 
    ```zsh
-   defaults delete com.xxx.envswitcher jenvPath
-   defaults delete com.xxx.envswitcher mavenConfPath
-   defaults delete com.xxx.envswitcher selectedProjectPath
+   defaults delete <bundle-id> jenvPath
+   defaults delete <bundle-id> mavenConfPath
+   defaults delete <bundle-id> selectedProjectPath
    ```
 
 卸载应用不会自动回滚已经发生的 JDK 或 Maven 切换结果。
+
+## 10. 维护者补充
+
+### 技术方案
+
+EnvSwitcher 采用轻量原生方案：
+
+- `clang` 编译 `Launcher.m`。
+- `Launcher.m` 启动 `/usr/bin/osascript -l JavaScript`。
+- `EnvSwitcher.js` 通过 JXA 调用 AppKit，创建 `NSStatusItem` 和 `NSMenu`。
+- `Info.plist` 设置 `LSUIElement=true`，所以只显示菜单栏入口。
+
+这个方案的选择原因是：
+
+- 不需要安装完整 Xcode。
+- 不引入 Electron 或其他运行时依赖。
+- 保持工具体积小、启动快。
+- 只操作本机配置文件和本机 jenv 命令。
+
+### 实现细节
+
+JDK 版本列表来自：
+
+```zsh
+jenv versions
+```
+
+菜单会过滤 `system` 和 `oracle` 开头的版本，并按主版本号去重。
+
+Maven 环境名来自配置目录下 `settings-*.xml` 的文件名，例如 `settings-nexus.xml` 对应环境名 `nexus`。当前环境通过解析 `settings.xml` 软链指向的文件名得到。
+
+`dist/` 是生成目录，不需要提交。
+
+### 目录结构
+
+| 路径 | 说明 |
+|---|---|
+| `README.md` | 本说明文档 |
+| `Sources/Launcher.m` | Cocoa 启动器，负责调用 `osascript -l JavaScript` |
+| `Resources/EnvSwitcher.js` | 菜单栏界面和切换逻辑 |
+| `Resources/Info.plist` | App 元信息，`LSUIElement=true` 表示不显示 Dock 图标 |
+| `Scripts/build.sh` | 构建脚本 |
+| `Scripts/menu-runtime-test.sh` | 菜单栏运行时检查脚本 |
+| `Scripts/path-settings-test.sh` | 自定义路径设置检查脚本 |
+| `dist/EnvSwitcher.app` | 构建产物 |

@@ -246,6 +246,7 @@ function rebuildMenu() {
     statusItem.button.title = menuTitle
 
     addStatusItem('Global JDK: ' + globalJDK)
+    addStatusItem('Project Path: ' + (selectedProjectPath ? selectedProjectPath : 'not selected'))
     addStatusItem('Project JDK: ' + projectJDK)
     addStatusItem('Maven: ' + mavenEnvironment)
     statusMenu.addItem($.NSMenuItem.separatorItem)
@@ -329,7 +330,7 @@ function rebuildMenu() {
     statusItem.menu = statusMenu
     logLine('MENU_ITEMS=' + statusMenu.numberOfItems + ', STATUS_MENU_SET=yes')
     logLine('MENU_TITLE=' + menuTitle)
-    logLine('CURRENT_STATE=Global JDK: ' + globalJDK + ', Project JDK: ' + projectJDK + ', Maven: ' + mavenEnvironment)
+    logLine('CURRENT_STATE=Global JDK: ' + globalJDK + ', Project Path: ' + (selectedProjectPath ? selectedProjectPath : 'not selected') + ', Project JDK: ' + projectJDK + ', Maven: ' + mavenEnvironment)
     logLine('MAVEN_TARGET=' + mavenActivePath)
     logLine('PATH_SETTINGS=jenv=' + jenvPath + ', maven=' + mavenGlobalConfPath)
     logLine('SETTINGS_MENU=yes')
