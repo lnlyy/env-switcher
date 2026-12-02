@@ -16,6 +16,14 @@ EnvSwitcher 是一个本地 macOS 菜单栏小工具，用来替代日常命令�
 
 文档中的 `<repo-path>`、`<project-path>` 和 `<bundle-id>` 都是占位符，请按本机实际值替换。
 
+### 使用前提
+
+- 运行 App 需要 macOS 图形会话，并已安装可用的 `jenv`；默认路径为 `/opt/homebrew/bin/jenv`。
+- 使用 Maven 配置功能前，本机需要已有 Maven 配置目录和 `settings-*.xml` 环境文件；默认目录为 `/usr/local/maven/conf`。
+- 使用项目 JDK 功能时，需要先选择一个可写的项目目录，EnvSwitcher 会在其中写入 `.java-version`。
+- 构建 App 需要 macOS Command Line Tools 提供 `clang`，以及系统自带的 `osascript`/JXA；不需要完整 Xcode、Node 或 Maven。
+- 如果执行 README 中的验证命令，还需要 `node`、`zsh`、`codesign`、`plutil`、`defaults`、`grep`、`mktemp` 和 `ln`；其中 `node` 仅用于语法检查。
+
 ### 构建
 
 ```zsh

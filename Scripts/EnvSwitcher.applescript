@@ -8,7 +8,7 @@ on run
 		set versionList to {"1.8", "11", "17", "21"}
 		set chosenVersion to choose from list versionList with prompt "选择全局 JDK 版本" default items {"1.8"}
 		if chosenVersion is false then return
-		do shell script "/Users/yangyang/.jenv/bin/jenv global " & quoted form of (item 1 of chosenVersion)
+		do shell script "$HOME/.jenv/bin/jenv global " & quoted form of (item 1 of chosenVersion)
 		display dialog "全局 JDK 已切换为 " & (item 1 of chosenVersion) buttons {"好"} default button "好"
 		
 	else if chosenAction is "切换项目 JDK" then

@@ -4,8 +4,8 @@ const app = $.NSApplication.sharedApplication
 const statusItem = $.NSStatusBar.systemStatusBar.statusItemWithLength($.NSVariableStatusItemLength)
 const statusMenu = $.NSMenu.alloc.initWithTitle('EnvSwitcher')
 statusMenu.autoenablesItems = false
-const homePath = '/Users/yangyang'
-const userDefaults = $.NSUserDefaults.alloc.initWithSuiteName('com.yangyang.envswitcher')
+const homePath = ObjC.unwrap($.NSHomeDirectory())
+const userDefaults = $.NSUserDefaults.alloc.initWithSuiteName('local.envswitcher')
 const defaultJenvPath = '/opt/homebrew/bin/jenv'
 const defaultMavenConfPath = '/usr/local/maven/conf'
 

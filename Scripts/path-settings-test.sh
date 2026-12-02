@@ -5,8 +5,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOG_FILE=/tmp/envswitcher.log
 APP_PID=''
 TEST_ROOT=''
-OLD_JENV_PATH=$(defaults read com.yangyang.envswitcher jenvPath 2>/dev/null || true)
-OLD_MAVEN_CONF_PATH=$(defaults read com.yangyang.envswitcher mavenConfPath 2>/dev/null || true)
+OLD_JENV_PATH=$(defaults read local.envswitcher jenvPath 2>/dev/null || true)
+OLD_MAVEN_CONF_PATH=$(defaults read local.envswitcher mavenConfPath 2>/dev/null || true)
 
 cleanup() {
     if [[ -n "${APP_PID:-}" ]]; then
@@ -14,14 +14,14 @@ cleanup() {
         wait "$APP_PID" 2>/dev/null || true
     fi
     if [[ -n "$OLD_JENV_PATH" ]]; then
-        defaults write com.yangyang.envswitcher jenvPath "$OLD_JENV_PATH"
+        defaults write local.envswitcher jenvPath "$OLD_JENV_PATH"
     else
-        defaults delete com.yangyang.envswitcher jenvPath 2>/dev/null || true
+        defaults delete local.envswitcher jenvPath 2>/dev/null || true
     fi
     if [[ -n "$OLD_MAVEN_CONF_PATH" ]]; then
-        defaults write com.yangyang.envswitcher mavenConfPath "$OLD_MAVEN_CONF_PATH"
+        defaults write local.envswitcher mavenConfPath "$OLD_MAVEN_CONF_PATH"
     else
-        defaults delete com.yangyang.envswitcher mavenConfPath 2>/dev/null || true
+        defaults delete local.envswitcher mavenConfPath 2>/dev/null || true
     fi
     if [[ -n "${TEST_ROOT:-}" ]]; then
         rm -rf "$TEST_ROOT"
@@ -40,8 +40,8 @@ mkdir -p "$MAVEN_CONF_PATH"
 printf '<settings></settings>\n' > "$MAVEN_CONF_PATH/settings-test.xml"
 ln -s settings-test.xml "$MAVEN_SETTINGS_PATH"
 
-defaults write com.yangyang.envswitcher jenvPath "$JENV_PATH"
-defaults write com.yangyang.envswitcher mavenConfPath "$MAVEN_CONF_PATH"
+defaults write local.envswitcher jenvPath "$JENV_PATH"
+defaults write local.envswitcher mavenConfPath "$MAVEN_CONF_PATH"
 
 rm -f "$LOG_FILE"
 osascript -l JavaScript "$ROOT/Resources/EnvSwitcher.js" >/tmp/envswitcher-path-test.out 2>&1 &
