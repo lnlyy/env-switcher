@@ -87,6 +87,10 @@ Maven: nexus
 - `Refresh`：重新读取 jenv、项目和 Maven 的当前状态。
 - `Quit`：退出菜单栏应用。
 
+### 状态与健康检查
+
+菜单每次展开前会自动重新读取当前状态。若 `jenv` 或 Maven 配置目录不可用，对应子菜单会显示 `unavailable`，并禁用版本或环境切换项。切换失败时，菜单栏标题会追加 `!`，菜单内会显示 `Last Switch: failed` 和失败原因，详细内容也会写入 `/tmp/envswitcher.log`。
+
 ## 4. 全局 JDK / 项目 JDK / Maven 使用说明
 
 ### 全局 JDK
@@ -192,7 +196,7 @@ jenv、Maven 和项目路径保存在当前用户的 macOS 偏好域中：
 
 ```zsh
 node --check Resources/EnvSwitcher.js
-zsh -n Scripts/build.sh Scripts/menu-runtime-test.sh Scripts/path-settings-test.sh
+zsh -n Scripts/build.sh Scripts/menu-runtime-test.sh Scripts/path-settings-test.sh Scripts/status-health-test.sh Scripts/switch-failure-test.sh
 plutil -lint Resources/Info.plist
 ```
 
@@ -218,6 +222,18 @@ codesign --verify --deep --strict --verbose=2 dist/EnvSwitcher.app
 
 路径检查会临时创建带空格的测试目录、伪造 jenv 和 Maven 配置，并临时写入应用偏好域；结束后会恢复原偏好并清理测试目录。
 
+状态健康检查：
+
+```zsh
+./Scripts/status-health-test.sh
+```
+
+切换失败检查：
+
+```zsh
+./Scripts/switch-failure-test.sh
+```
+
 ### 日志
 
 应用会把启动和菜单状态写到：
@@ -235,6 +251,11 @@ CURRENT_STATE=Global JDK: 1.8, Project Path: <project-path>, Project JDK: 17, Ma
 MAVEN_TARGET=/usr/local/maven/conf/settings.xml
 PATH_SETTINGS=jenv=/opt/homebrew/bin/jenv, maven=/usr/local/maven/conf
 JENV_VERSIONS=1.8,11,17,21
+MAVEN_ENVIRONMENTS=nexus,aliyun
+JENV_AVAILABLE=yes
+MAVEN_AVAILABLE=yes
+LAST_SWITCH=none
+LAST_SWITCH_MESSAGE=
 ```
 
 日志只记录当前状态，不记录 Maven 配置文件内容。`/tmp` 会在系统重启后清理。
@@ -284,7 +305,7 @@ ObjC.unwrap(value)
 
 ### JDK 列表显示默认值
 
-检查 jenv 是否安装在默认路径：
+如果菜单显示 `unavailable`，说明当前配置的 jenv 不可执行或没有可用版本。检查 jenv 是否安装在默认路径：
 
 ```text
 /opt/homebrew/bin/jenv
@@ -298,7 +319,7 @@ Paths -> Choose jenv Path...
 
 ### Maven 显示 `not set`
 
-表示没有识别到有效的系统级 `settings.xml` 链接。先检查默认路径：
+如果菜单显示 `unavailable`，说明当前配置的 Maven 目录不可用或没有 `settings-*.xml` 文件；如果显示 `not set`，表示没有识别到有效的系统级 `settings.xml` 链接。先检查默认路径：
 
 ```text
 /usr/local/maven/conf/settings.xml
@@ -382,4 +403,6 @@ Maven 环境名来自配置目录下 `settings-*.xml` 的文件名，例如 `set
 | `Scripts/build.sh` | 构建脚本 |
 | `Scripts/menu-runtime-test.sh` | 菜单栏运行时检查脚本 |
 | `Scripts/path-settings-test.sh` | 自定义路径设置检查脚本 |
+| `Scripts/status-health-test.sh` | 状态与健康检查脚本 |
+| `Scripts/switch-failure-test.sh` | 切换失败报告检查脚本 |
 | `dist/EnvSwitcher.app` | 构建产物 |

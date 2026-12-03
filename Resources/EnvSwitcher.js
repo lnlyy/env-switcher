@@ -23,6 +23,9 @@ if (selectedProjectPath) {
     selectedProjectPath = ObjC.unwrap(selectedProjectPath)
 }
 
+let lastSwitchResult = 'none'
+let lastSwitchMessage = ''
+
 function runShell(command) {
     const task = $.NSTask.alloc.init
     task.launchPath = '/bin/zsh'
@@ -90,16 +93,23 @@ function parseJenvVersions(output) {
 }
 
 function listJenvVersions() {
+    const fileManager = $.NSFileManager.defaultManager
+    if (!fileManager.isExecutableFileAtPath(jenvPath)) {
+        return []
+    }
     const result = runShell(shellQuote(jenvPath) + ' versions')
     if (result.status !== 0) {
-        return ['1.8', '11', '17', '21']
+        return []
     }
     const versions = parseJenvVersions(result.output)
-    return versions.length > 0 ? versions : ['1.8', '11', '17', '21']
+    return versions
 }
 
 function listMavenEnvironments() {
     const fileManager = $.NSFileManager.defaultManager
+    if (!fileManager.fileExistsAtPath(mavenGlobalConfPath)) {
+        return []
+    }
     const files = fileManager.contentsOfDirectoryAtPathError(mavenGlobalConfPath, null)
     const environments = []
     for (let index = 0; index < files.count; index++) {
@@ -108,7 +118,7 @@ function listMavenEnvironments() {
             environments.push(name.substring(9, name.length - 4))
         }
     }
-    return environments.length > 0 ? environments : ['nexus', 'aliyun']
+    return environments
 }
 
 function currentMavenEnvironment() {
@@ -135,10 +145,21 @@ function setMavenEnvironment(environment) {
     const fileManager = $.NSFileManager.defaultManager
 
     if (!fileManager.fileExistsAtPath(source)) {
-        return
+        lastSwitchResult = 'failed'
+        lastSwitchMessage = 'Maven source not found: ' + source
+        return false
     }
 
-    runShell('/bin/ln -sfn ' + shellQuote(source) + ' ' + shellQuote(target))
+    const result = runShell('/bin/ln -sfn ' + shellQuote(source) + ' ' + shellQuote(target))
+    if (result.status !== 0 || currentMavenEnvironment() !== environment) {
+        lastSwitchResult = 'failed'
+        lastSwitchMessage = 'Maven switch failed, expected ' + environment + ', actual ' + currentMavenEnvironment() + ', status ' + result.status + ', output ' + result.output.trim()
+        return false
+    }
+
+    lastSwitchResult = 'ok'
+    lastSwitchMessage = 'Maven switched to ' + environment
+    return true
 }
 
 function currentGlobalJDK() {
@@ -153,7 +174,17 @@ function currentGlobalJDK() {
 }
 
 function setGlobalJDK(version) {
-    runShell(shellQuote(jenvPath) + ' global ' + shellQuote(version))
+    const result = runShell(shellQuote(jenvPath) + ' global ' + shellQuote(version))
+    const actual = currentGlobalJDK()
+    if (result.status !== 0 || actual !== version) {
+        lastSwitchResult = 'failed'
+        lastSwitchMessage = 'Global JDK switch failed, expected ' + version + ', actual ' + actual + ', status ' + result.status + ', output ' + result.output.trim()
+        return false
+    }
+
+    lastSwitchResult = 'ok'
+    lastSwitchMessage = 'Global JDK switched to ' + version
+    return true
 }
 
 function currentProjectJDK() {
@@ -173,12 +204,24 @@ function currentProjectJDK() {
 
 function setProjectJDK(version) {
     if (!selectedProjectPath) {
-        return
+        lastSwitchResult = 'failed'
+        lastSwitchMessage = 'Project path is not selected'
+        return false
     }
 
     const versionFile = selectedProjectPath + '/.java-version'
     const content = $.NSString.stringWithString(version)
-    content.writeToFileAtomically(versionFile, true)
+    const wrote = content.writeToFileAtomicallyEncodingError(versionFile, true, $.NSUTF8StringEncoding, null)
+    const actual = currentProjectJDK()
+    if (!wrote || actual !== version) {
+        lastSwitchResult = 'failed'
+        lastSwitchMessage = 'Project JDK switch failed, expected ' + version + ', actual ' + actual + ', write result ' + wrote
+        return false
+    }
+
+    lastSwitchResult = 'ok'
+    lastSwitchMessage = 'Project JDK switched to ' + version
+    return true
 }
 
 function choosePath(canChooseFiles, canChooseDirectories, message) {
@@ -239,25 +282,40 @@ function addStatusItem(title) {
 function rebuildMenu() {
     statusMenu.removeAllItems
 
-    const globalJDK = currentGlobalJDK()
+    const jenvVersions = listJenvVersions()
+    const jenvAvailable = jenvVersions.length > 0
+    const mavenEnvironments = listMavenEnvironments()
+    const mavenAvailable = mavenEnvironments.length > 0
+
+    const globalJDK = jenvAvailable ? currentGlobalJDK() : 'unavailable'
     const projectJDK = currentProjectJDK()
-    const mavenEnvironment = currentMavenEnvironment()
-    const menuTitle = 'JDK ' + globalJDK + ' / Maven ' + mavenEnvironment
+    const mavenEnvironment = mavenAvailable ? currentMavenEnvironment() : 'unavailable'
+    const menuTitle = 'JDK ' + globalJDK + ' / Maven ' + mavenEnvironment + (lastSwitchResult === 'failed' ? ' !' : '')
     statusItem.button.title = menuTitle
 
     addStatusItem('Global JDK: ' + globalJDK)
     addStatusItem('Project Path: ' + (selectedProjectPath ? selectedProjectPath : 'not selected'))
     addStatusItem('Project JDK: ' + projectJDK)
     addStatusItem('Maven: ' + mavenEnvironment)
+    addStatusItem('Last Switch: ' + lastSwitchResult)
+    if (lastSwitchMessage) {
+        addStatusItem('Switch Detail: ' + lastSwitchMessage)
+    }
     statusMenu.addItem($.NSMenuItem.separatorItem)
 
     const globalJDKMenu = $.NSMenu.alloc.initWithTitle('Global JDK')
-    for (const version of listJenvVersions()) {
-        const item = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent(version, 'selectGlobalJDK:', '')
-        item.target = delegate
-        item.enabled = true
-        item.state = version === globalJDK ? 1 : 0
-        globalJDKMenu.addItem(item)
+    if (jenvAvailable) {
+        for (const version of jenvVersions) {
+            const item = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent(version, 'selectGlobalJDK:', '')
+            item.target = delegate
+            item.enabled = true
+            item.state = version === globalJDK ? 1 : 0
+            globalJDKMenu.addItem(item)
+        }
+    } else {
+        const unavailableItem = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('unavailable', '', '')
+        unavailableItem.enabled = false
+        globalJDKMenu.addItem(unavailableItem)
     }
 
     const projectJDKMenu = $.NSMenu.alloc.initWithTitle('Project JDK')
@@ -265,21 +323,33 @@ function rebuildMenu() {
     chooseProjectItem.target = delegate
     chooseProjectItem.enabled = true
     projectJDKMenu.addItem(chooseProjectItem)
-    for (const version of listJenvVersions()) {
-        const item = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent(version, 'selectProjectJDK:', '')
-        item.target = delegate
-        item.enabled = true
-        item.state = version === projectJDK ? 1 : 0
-        projectJDKMenu.addItem(item)
+    if (jenvAvailable) {
+        for (const version of jenvVersions) {
+            const item = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent(version, 'selectProjectJDK:', '')
+            item.target = delegate
+            item.enabled = true
+            item.state = version === projectJDK ? 1 : 0
+            projectJDKMenu.addItem(item)
+        }
+    } else {
+        const unavailableItem = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('unavailable', '', '')
+        unavailableItem.enabled = false
+        projectJDKMenu.addItem(unavailableItem)
     }
 
     const mavenMenu = $.NSMenu.alloc.initWithTitle('Maven')
-    for (const environment of listMavenEnvironments()) {
-        const item = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent(environment, 'selectMaven:', '')
-        item.target = delegate
-        item.enabled = true
-        item.state = environment === mavenEnvironment ? 1 : 0
-        mavenMenu.addItem(item)
+    if (mavenAvailable) {
+        for (const environment of mavenEnvironments) {
+            const item = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent(environment, 'selectMaven:', '')
+            item.target = delegate
+            item.enabled = true
+            item.state = environment === mavenEnvironment ? 1 : 0
+            mavenMenu.addItem(item)
+        }
+    } else {
+        const unavailableItem = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('unavailable', '', '')
+        unavailableItem.enabled = false
+        mavenMenu.addItem(unavailableItem)
     }
 
     const pathsMenu = $.NSMenu.alloc.initWithTitle('Paths')
@@ -334,7 +404,12 @@ function rebuildMenu() {
     logLine('MAVEN_TARGET=' + mavenActivePath)
     logLine('PATH_SETTINGS=jenv=' + jenvPath + ', maven=' + mavenGlobalConfPath)
     logLine('SETTINGS_MENU=yes')
-    logLine('JENV_VERSIONS=' + listJenvVersions().join(','))
+    logLine('JENV_AVAILABLE=' + (jenvAvailable ? 'yes' : 'no'))
+    logLine('MAVEN_AVAILABLE=' + (mavenAvailable ? 'yes' : 'no'))
+    logLine('JENV_VERSIONS=' + jenvVersions.join(','))
+    logLine('MAVEN_ENVIRONMENTS=' + mavenEnvironments.join(','))
+    logLine('LAST_SWITCH=' + lastSwitchResult)
+    logLine('LAST_SWITCH_MESSAGE=' + lastSwitchMessage)
 }
 
 ObjC.registerSubclass({
@@ -401,6 +476,12 @@ ObjC.registerSubclass({
                 rebuildMenu()
             }
         },
+        'menuNeedsUpdate:': {
+            types: ['void', ['id']],
+            implementation: function (sender) {
+                rebuildMenu()
+            }
+        },
         'quit:': {
             types: ['void', ['id']],
             implementation: function (sender) {
@@ -411,6 +492,7 @@ ObjC.registerSubclass({
 })
 
 const delegate = $.EnvSwitcherDelegate.alloc.init
+statusMenu.delegate = delegate
 
 logLine('DELEGATE_READY')
 rebuildMenu()
