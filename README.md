@@ -16,15 +16,15 @@ A lightweight macOS menu bar app for switching jenv JDK versions and Maven setti
 
 ## Interface
 
-![Environment route](images/1.png)
+<img src="images/1.png" alt="Environment route" width="320">
 
 Environment route.
 
-![Tools route](images/2.png)
+<img src="images/2.png" alt="Tools route" width="320">
 
 Tools route.
 
-![Settings route](images/3.png)
+<img src="images/3.png" alt="Settings route" width="320">
 
 Settings route.
 

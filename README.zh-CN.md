@@ -16,15 +16,15 @@ EnvSwitcher 是一个本地 macOS 菜单栏小工具，用于切换全局 JDK、
 
 ## 界面
 
-![环境页面](images/1.png)
+<img src="images/1.png" alt="环境页面" width="320">
 
 环境页面。
 
-![工具页面](images/2.png)
+<img src="images/2.png" alt="工具页面" width="320">
 
 工具页面。
 
-![设置页面](images/3.png)
+<img src="images/3.png" alt="设置页面" width="320">
 
 设置页面。
 
