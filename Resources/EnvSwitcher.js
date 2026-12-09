@@ -20,7 +20,6 @@ const panelStrings = {
         environment: '环境',
         tools: '工具',
         settings: '设置',
-        currentEnvironment: '当前环境',
         globalJDK: '全局 JDK',
         projectJDK: '项目 JDK',
         maven: 'Maven',
@@ -55,7 +54,6 @@ const panelStrings = {
         environment: 'Environment',
         tools: 'Tools',
         settings: 'Settings',
-        currentEnvironment: 'Current Environment',
         globalJDK: 'Global JDK',
         projectJDK: 'Project JDK',
         maven: 'Maven',
@@ -96,8 +94,9 @@ function panelText(key) {
 const panel = $.NSPopover.alloc.init
 const panelViewController = $.NSViewController.alloc.init
 const panelView = $.NSVisualEffectView.alloc.initWithFrame($.NSMakeRect(0, 0, 360, 408))
-let currentEnvironmentCard = null
-let currentEnvironmentTitle = null
+let currentGlobalEnvironmentCard = null
+let currentProjectEnvironmentCard = null
+let currentMavenEnvironmentCard = null
 let currentGlobalKeyLabel = null
 let currentGlobalValueLabel = null
 let currentProjectKeyLabel = null
@@ -579,11 +578,10 @@ function applyPanelAppearance() {
 }
 
 function updateCurrentEnvironmentCard() {
-    if (!currentEnvironmentCard) {
+    if (!currentGlobalEnvironmentCard || !currentProjectEnvironmentCard || !currentMavenEnvironmentCard) {
         return
     }
 
-    currentEnvironmentTitle.stringValue = panelText('currentEnvironment')
     currentGlobalKeyLabel.stringValue = panelText('globalJDK')
     currentProjectKeyLabel.stringValue = panelText('projectJDK')
     currentMavenKeyLabel.stringValue = panelText('maven')
@@ -603,7 +601,9 @@ function layoutPanelForRoute(route) {
     const contentHeight = 234
     const height = 408
     const contentY = route === 'timestamp' ? 64 : 42
-    currentEnvironmentCard.frame = $.NSMakeRect(20, height - 80, 320, 64)
+    currentGlobalEnvironmentCard.frame = $.NSMakeRect(20, height - 80, 100, 64)
+    currentProjectEnvironmentCard.frame = $.NSMakeRect(130, height - 80, 100, 64)
+    currentMavenEnvironmentCard.frame = $.NSMakeRect(240, height - 80, 100, 64)
     routeSegmentedControl.frame = $.NSMakeRect(20, height - 120, 320, 28)
     timestampBackButton.frame = $.NSMakeRect(0, 0, 72, 28)
     panelContentViews[route].frame = $.NSMakeRect(20, contentY, 320, contentHeight)
@@ -846,23 +846,24 @@ function initializePanel() {
     panelView.material = $.NSVisualEffectMaterialWindowBackground
     panelView.state = $.NSVisualEffectStateActive
 
-    currentEnvironmentCard = makePanelCard($.NSMakeRect(20, 328, 320, 64))
-    currentEnvironmentCard.fillColor = $.NSColor.secondarySystemFillColor
-    currentEnvironmentTitle = makePanelLabel(panelText('currentEnvironment'), $.NSMakeRect(16, 40, 160, 16), 12, true)
-    currentGlobalKeyLabel = makePanelLabel(panelText('globalJDK'), $.NSMakeRect(16, 24, 88, 12), 10, false, $.NSColor.secondaryLabelColor)
-    currentProjectKeyLabel = makePanelLabel(panelText('projectJDK'), $.NSMakeRect(112, 24, 88, 12), 10, false, $.NSColor.secondaryLabelColor)
-    currentMavenKeyLabel = makePanelLabel(panelText('maven'), $.NSMakeRect(208, 24, 88, 12), 10, false, $.NSColor.secondaryLabelColor)
-    currentGlobalValueLabel = makePanelLabel(currentGlobalJDK(), $.NSMakeRect(16, 5, 88, 16), 11, false)
-    currentProjectValueLabel = makePanelLabel(currentProjectJDK(), $.NSMakeRect(112, 5, 88, 16), 11, false)
-    currentMavenValueLabel = makePanelLabel(currentMavenEnvironment(), $.NSMakeRect(208, 5, 88, 16), 11, false)
-    currentEnvironmentCard.contentView.addSubview(currentEnvironmentTitle)
-    currentEnvironmentCard.contentView.addSubview(currentGlobalKeyLabel)
-    currentEnvironmentCard.contentView.addSubview(currentProjectKeyLabel)
-    currentEnvironmentCard.contentView.addSubview(currentMavenKeyLabel)
-    currentEnvironmentCard.contentView.addSubview(currentGlobalValueLabel)
-    currentEnvironmentCard.contentView.addSubview(currentProjectValueLabel)
-    currentEnvironmentCard.contentView.addSubview(currentMavenValueLabel)
-    panelView.addSubview(currentEnvironmentCard)
+    currentGlobalEnvironmentCard = makePanelCard($.NSMakeRect(20, 328, 100, 64))
+    currentProjectEnvironmentCard = makePanelCard($.NSMakeRect(130, 328, 100, 64))
+    currentMavenEnvironmentCard = makePanelCard($.NSMakeRect(240, 328, 100, 64))
+    currentGlobalKeyLabel = makePanelLabel(panelText('globalJDK'), $.NSMakeRect(12, 40, 76, 12), 10, false, $.NSColor.secondaryLabelColor)
+    currentProjectKeyLabel = makePanelLabel(panelText('projectJDK'), $.NSMakeRect(12, 40, 76, 12), 10, false, $.NSColor.secondaryLabelColor)
+    currentMavenKeyLabel = makePanelLabel(panelText('maven'), $.NSMakeRect(12, 40, 76, 12), 10, false, $.NSColor.secondaryLabelColor)
+    currentGlobalValueLabel = makePanelLabel(currentGlobalJDK(), $.NSMakeRect(12, 16, 76, 16), 12, false)
+    currentProjectValueLabel = makePanelLabel(currentProjectJDK(), $.NSMakeRect(12, 16, 76, 16), 12, false)
+    currentMavenValueLabel = makePanelLabel(currentMavenEnvironment(), $.NSMakeRect(12, 16, 76, 16), 12, false)
+    currentGlobalEnvironmentCard.contentView.addSubview(currentGlobalKeyLabel)
+    currentGlobalEnvironmentCard.contentView.addSubview(currentGlobalValueLabel)
+    currentProjectEnvironmentCard.contentView.addSubview(currentProjectKeyLabel)
+    currentProjectEnvironmentCard.contentView.addSubview(currentProjectValueLabel)
+    currentMavenEnvironmentCard.contentView.addSubview(currentMavenKeyLabel)
+    currentMavenEnvironmentCard.contentView.addSubview(currentMavenValueLabel)
+    panelView.addSubview(currentGlobalEnvironmentCard)
+    panelView.addSubview(currentProjectEnvironmentCard)
+    panelView.addSubview(currentMavenEnvironmentCard)
 
     routeSegmentedControl = makeSegmentedControl([panelText('environment'), panelText('tools'), panelText('settings')], 'selectPanelRoute:', $.NSMakeRect(20, 288, 320, 28), 0)
     panelView.addSubview(routeSegmentedControl)

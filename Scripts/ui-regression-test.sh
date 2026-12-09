@@ -19,8 +19,8 @@ if ! grep -qF 'app.mainMenu' "$SOURCE"; then
     exit 1
 fi
 
-if ! grep -qF 'currentEnvironmentCard = makePanelCard' "$SOURCE"; then
-    echo 'Current environment card must be created before styling' >&2
+if grep -qF 'currentEnvironment' "$SOURCE"; then
+    echo 'Current environment title must be removed' >&2
     exit 1
 fi
 
@@ -48,6 +48,12 @@ timestamp_geometry=(
 )
 
 environment_geometry=(
+    'global-summary-card:currentGlobalEnvironmentCard = makePanelCard($.NSMakeRect(20, 328, 100, 64))'
+    'project-summary-card:currentProjectEnvironmentCard = makePanelCard($.NSMakeRect(130, 328, 100, 64))'
+    'maven-summary-card:currentMavenEnvironmentCard = makePanelCard($.NSMakeRect(240, 328, 100, 64))'
+    'global-summary-layout:currentGlobalEnvironmentCard.frame = $.NSMakeRect(20, height - 80, 100, 64)'
+    'project-summary-layout:currentProjectEnvironmentCard.frame = $.NSMakeRect(130, height - 80, 100, 64)'
+    'maven-summary-layout:currentMavenEnvironmentCard.frame = $.NSMakeRect(240, height - 80, 100, 64)'
     'global-card:$.NSMakeRect(0, 178, 320, 56)'
     'project-card:$.NSMakeRect(0, 78, 320, 88)'
     'maven-card:$.NSMakeRect(0, 10, 320, 56)'
@@ -74,10 +80,8 @@ quit_geometry=(
 panel_style=(
     'window-material:$.NSVisualEffectMaterialWindowBackground'
     'card-fill:$.NSColor.quaternarySystemFillColor'
-    'header-fill:$.NSColor.secondarySystemFillColor'
     'accent-button:button.contentTintColor = $.NSColor.controlAccentColor'
     'subtle-quit:button.contentTintColor = $.NSColor.secondaryLabelColor'
-    'header-frame:$.NSMakeRect(20, height - 80, 320, 64)'
     'fixed-height:const height = 408'
     'fixed-content:const contentHeight = 234'
     'fixed-content-y:const contentY = route === '\''timestamp'\'' ? 64 : 42'
