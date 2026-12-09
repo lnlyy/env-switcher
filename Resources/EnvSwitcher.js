@@ -9,6 +9,113 @@ const userDefaults = $.NSUserDefaults.alloc.initWithSuiteName('local.envswitcher
 const defaultJenvPath = '/opt/homebrew/bin/jenv'
 const defaultMavenConfPath = '/usr/local/maven/conf'
 
+let panelRoute = 'environment'
+let panelLanguage = storedString('language', 'zh-CN')
+let panelAppearance = storedString('appearance', 'system')
+let loginItemEnabled = currentLoginItemEnabled()
+let timestampUnit = 'seconds'
+
+const panelStrings = {
+    'zh-CN': {
+        environment: '环境',
+        tools: '工具',
+        settings: '设置',
+        currentEnvironment: '当前环境',
+        globalJDK: '全局 JDK',
+        projectJDK: '项目 JDK',
+        maven: 'Maven',
+        chooseProject: '选择项目',
+        projectPath: '项目路径',
+        jenvPath: 'jenv 路径',
+        mavenConfPath: 'Maven conf 路径',
+        choose: '选择',
+        notSelected: '未选择',
+        timestamp: '时间戳转换',
+        open: '打开',
+        startup: '开机自启',
+        language: '语言',
+        appearance: '外观',
+        system: '跟随系统',
+        light: '亮色',
+        dark: '暗色',
+        paths: '路径设置',
+        chooseJenvPath: 'jenv 路径',
+        chooseMavenPath: 'Maven conf',
+        input: '输入',
+        inputPlaceholder: '时间戳或日期',
+        unit: '单位',
+        seconds: '秒',
+        milliseconds: '毫秒',
+        result: '结果',
+        back: '返回',
+        copy: '复制',
+        quit: '退出'
+    },
+    en: {
+        environment: 'Environment',
+        tools: 'Tools',
+        settings: 'Settings',
+        currentEnvironment: 'Current Environment',
+        globalJDK: 'Global JDK',
+        projectJDK: 'Project JDK',
+        maven: 'Maven',
+        chooseProject: 'Choose Project',
+        projectPath: 'Project Path',
+        jenvPath: 'jenv Path',
+        mavenConfPath: 'Maven conf Path',
+        choose: 'Choose',
+        notSelected: 'Not selected',
+        timestamp: 'Timestamp',
+        open: 'Open',
+        startup: 'Launch at Login',
+        language: 'Language',
+        appearance: 'Appearance',
+        system: 'System',
+        light: 'Light',
+        dark: 'Dark',
+        paths: 'Paths',
+        chooseJenvPath: 'jenv Path',
+        chooseMavenPath: 'Maven conf',
+        input: 'Input',
+        inputPlaceholder: 'Timestamp or date',
+        unit: 'Unit',
+        seconds: 'Seconds',
+        milliseconds: 'Milliseconds',
+        result: 'Result',
+        back: 'Back',
+        copy: 'Copy',
+        quit: 'Quit'
+    }
+}
+
+function panelText(key) {
+    const language = panelStrings[panelLanguage] ? panelLanguage : 'zh-CN'
+    return panelStrings[language][key] || panelStrings['zh-CN'][key]
+}
+
+const panel = $.NSPopover.alloc.init
+const panelViewController = $.NSViewController.alloc.init
+const panelView = $.NSVisualEffectView.alloc.initWithFrame($.NSMakeRect(0, 0, 360, 408))
+let currentEnvironmentCard = null
+let currentEnvironmentTitle = null
+let currentGlobalKeyLabel = null
+let currentGlobalValueLabel = null
+let currentProjectKeyLabel = null
+let currentProjectValueLabel = null
+let currentMavenKeyLabel = null
+let currentMavenValueLabel = null
+let routeSegmentedControl = null
+let timestampBackButton = null
+let panelContentView = null
+const panelContentViews = {}
+let bottomActionView = null
+let quitButton = null
+let timestampCopyButton = null
+let timestampInputField = null
+let timestampResultField = null
+let timestampInput = ''
+let timestampResult = '—'
+
 function storedString(key, fallback) {
     const value = ObjC.unwrap(userDefaults.stringForKey(key))
     return value ? String(value) : fallback
@@ -46,6 +153,95 @@ function runShell(command) {
 
 function shellQuote(value) {
     return "'" + String(value).replace(/'/g, "'\\''") + "'"
+}
+
+function padTimePart(value) {
+    return String(value).padStart(2, '0')
+}
+
+function formatLocalDateTime(date) {
+    return date.getFullYear() + '-' +
+        padTimePart(date.getMonth() + 1) + '-' +
+        padTimePart(date.getDate()) + ' ' +
+        padTimePart(date.getHours()) + ':' +
+        padTimePart(date.getMinutes()) + ':' +
+        padTimePart(date.getSeconds())
+}
+
+function convertTimestampInput(value, unit) {
+    const input = String(value).trim()
+    if (!input) {
+        return ''
+    }
+
+    if (/^\d+$/.test(input)) {
+        let seconds = Number(input)
+        if (input.length === 13) {
+            seconds = Math.floor(seconds / 1000)
+        } else if (input.length !== 10) {
+            return ''
+        }
+        return formatLocalDateTime(new Date(seconds * 1000))
+    }
+
+    const normalized = input.replace(/\//g, '-').replace('T', ' ').replace(/\s+/g, ' ').trim()
+    const match = normalized.match(/^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2})(?::(\d{2}))?)?$/)
+    if (!match) {
+        return ''
+    }
+
+    const year = Number(match[1])
+    const month = Number(match[2])
+    const day = Number(match[3])
+    const hour = match[4] ? Number(match[4]) : 0
+    const minute = match[5] ? Number(match[5]) : 0
+    const second = match[6] ? Number(match[6]) : 0
+    const date = new Date(year, month - 1, day, hour, minute, second)
+    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+        return ''
+    }
+
+    const seconds = Math.floor(date.getTime() / 1000)
+    return unit === 'milliseconds' ? String(seconds * 1000) : String(seconds)
+}
+
+function updateTimestampResult() {
+    if (!timestampInputField || !timestampResultField) {
+        return
+    }
+
+    timestampInput = ObjC.unwrap(timestampInputField.stringValue) || ''
+    timestampResult = convertTimestampInput(timestampInput, timestampUnit) || '—'
+    timestampResultField.stringValue = timestampResult
+}
+
+function launcherExecutablePath() {
+    const environment = $.NSProcessInfo.processInfo.environment
+    const path = ObjC.unwrap(environment.objectForKey('ENV_SWITCHER_LAUNCHER_PATH'))
+    return path ? String(path) : ''
+}
+
+function setLoginItemEnabled(enabled) {
+    const launcherPath = launcherExecutablePath()
+    if (!launcherPath) {
+        loginItemEnabled = false
+        return false
+    }
+
+    const command = shellQuote(launcherPath) + (enabled ? ' --enable-login-item' : ' --disable-login-item')
+    runShell(command)
+    loginItemEnabled = currentLoginItemEnabled()
+    return loginItemEnabled === enabled
+}
+
+function currentLoginItemEnabled() {
+    const launcherPath = launcherExecutablePath()
+    if (!launcherPath) {
+        return false
+    }
+
+    const result = runShell(shellQuote(launcherPath) + ' --login-item-status')
+    return Number(result.status) === 0
 }
 
 function logLine(line) {
@@ -279,8 +475,405 @@ function addStatusItem(title) {
     return item
 }
 
+function makePanelLabel(text, frame, fontSize, bold, color) {
+    const label = $.NSTextField.alloc.initWithFrame(frame)
+    label.stringValue = text
+    label.editable = false
+    label.selectable = false
+    label.bezeled = false
+    label.drawsBackground = false
+    label.font = bold ? $.NSFont.boldSystemFontOfSize(fontSize) : $.NSFont.systemFontOfSize(fontSize)
+    label.textColor = color || $.NSColor.labelColor
+    label.alignment = $.NSTextAlignmentLeft
+    return label
+}
+
+function makePanelPathLabel(text, frame) {
+    const label = makePanelLabel(text, frame, 10, false, $.NSColor.secondaryLabelColor)
+    label.cell.lineBreakMode = $.NSLineBreakByTruncatingMiddle
+    label.cell.wraps = false
+    label.cell.truncatesLastInLine = true
+    return label
+}
+
+function makePanelButton(title, action, frame, identifier) {
+    const button = $.NSButton.alloc.initWithFrame(frame)
+    button.title = title
+    button.bezelStyle = $.NSRoundedBezelStyle
+    button.font = $.NSFont.systemFontOfSize(12)
+    button.controlSize = $.NSControlSizeSmall
+    button.contentTintColor = $.NSColor.controlAccentColor
+    button.target = delegate
+    button.action = action
+    button.keyEquivalent = ''
+    if (identifier) {
+        button.identifier = identifier
+    }
+    return button
+}
+
+function makePanelTextButton(title, action, frame) {
+    const button = $.NSButton.alloc.initWithFrame(frame)
+    button.title = title
+    button.bordered = false
+    button.font = $.NSFont.systemFontOfSize(12)
+    button.contentTintColor = $.NSColor.secondaryLabelColor
+    button.target = delegate
+    button.action = action
+    button.keyEquivalent = ''
+    button.alignment = $.NSTextAlignmentRight
+    return button
+}
+
+function makePanelCard(frame) {
+    const box = $.NSBox.alloc.initWithFrame(frame)
+    box.boxType = $.NSBoxCustom
+    box.fillColor = $.NSColor.quaternarySystemFillColor
+    box.borderColor = $.NSColor.separatorColor
+    box.cornerRadius = 8
+    box.borderWidth = 0.5
+    return box
+}
+
+function makeSegmentedControl(labels, action, frame, selectedSegment) {
+    const control = $.NSSegmentedControl.alloc.initWithFrame(frame)
+    control.segmentCount = labels.length
+    for (let index = 0; index < labels.length; index++) {
+        control.setLabelForSegment(labels[index], index)
+    }
+    control.target = delegate
+    control.action = action
+    control.setSelectedSegment(selectedSegment)
+    control.selectedSegmentBezelColor = $.NSColor.controlAccentColor
+    control.controlSize = $.NSControlSizeSmall
+    return control
+}
+
+function makeEditMainMenu() {
+    const mainMenu = $.NSMenu.alloc.initWithTitle('MainMenu')
+    const editMenuItem = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('Edit', '', '')
+    const editMenu = $.NSMenu.alloc.initWithTitle('Edit')
+    const copyItem = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('Copy', 'copy:', 'c')
+    copyItem.keyEquivalentModifierMask = $.NSEventModifierFlagCommand
+    const pasteItem = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('Paste', 'paste:', 'v')
+    pasteItem.keyEquivalentModifierMask = $.NSEventModifierFlagCommand
+    const selectAllItem = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent('Select All', 'selectAll:', 'a')
+    selectAllItem.keyEquivalentModifierMask = $.NSEventModifierFlagCommand
+    editMenu.addItem(copyItem)
+    editMenu.addItem(pasteItem)
+    editMenu.addItem(selectAllItem)
+    editMenuItem.submenu = editMenu
+    mainMenu.addItem(editMenuItem)
+    return mainMenu
+}
+
+function applyPanelAppearance() {
+    if (panelAppearance === 'light') {
+        panel.appearance = $.NSAppearance.appearanceNamed('NSAppearanceNameAqua')
+    } else if (panelAppearance === 'dark') {
+        panel.appearance = $.NSAppearance.appearanceNamed('NSAppearanceNameDarkAqua')
+    } else {
+        panel.appearance = $.NSAppearance.currentAppearance
+    }
+}
+
+function updateCurrentEnvironmentCard() {
+    if (!currentEnvironmentCard) {
+        return
+    }
+
+    currentEnvironmentTitle.stringValue = panelText('currentEnvironment')
+    currentGlobalKeyLabel.stringValue = panelText('globalJDK')
+    currentProjectKeyLabel.stringValue = panelText('projectJDK')
+    currentMavenKeyLabel.stringValue = panelText('maven')
+    currentGlobalValueLabel.stringValue = currentGlobalJDK()
+    currentProjectValueLabel.stringValue = currentProjectJDK()
+    currentMavenValueLabel.stringValue = currentMavenEnvironment()
+}
+
+function clearView(view) {
+    const subviews = view.subviews
+    for (let index = subviews.count - 1; index >= 0; index--) {
+        subviews.objectAtIndex(index).performSelector('removeFromSuperview')
+    }
+}
+
+function layoutPanelForRoute(route) {
+    const contentHeight = 234
+    const height = 408
+    const contentY = 42
+    currentEnvironmentCard.frame = $.NSMakeRect(20, height - 80, 320, 64)
+    routeSegmentedControl.frame = $.NSMakeRect(20, height - 120, 320, 28)
+    timestampBackButton.frame = $.NSMakeRect(20, height - 120, 72, 28)
+    panelContentView.frame = $.NSMakeRect(20, contentY, 320, contentHeight)
+    bottomActionView.frame = $.NSMakeRect(20, 14, 320, 28)
+}
+
+function addEnvironmentRow(card, title, value, options, action, y) {
+    const titleLabel = makePanelLabel(title, $.NSMakeRect(16, y + 20, 128, 16), 12, true)
+    card.contentView.addSubview(titleLabel)
+
+    if (options && options.length > 0) {
+        const popup = $.NSPopUpButton.alloc.initWithFrame($.NSMakeRect(176, y + 14, 128, 28))
+        popup.addItemsWithTitles(options)
+        popup.selectItemWithTitle(value)
+        popup.target = delegate
+        popup.action = action
+        popup.controlSize = $.NSControlSizeSmall
+        card.contentView.addSubview(popup)
+    } else {
+        const unavailableLabel = makePanelLabel(value, $.NSMakeRect(176, y + 20, 128, 16), 11, false, $.NSColor.tertiaryLabelColor)
+        unavailableLabel.alignment = $.NSTextAlignmentRight
+        card.contentView.addSubview(unavailableLabel)
+    }
+}
+
+function addEnvironmentSection() {
+    const globalJDK = currentGlobalJDK()
+    const projectJDK = currentProjectJDK()
+    const mavenEnvironment = currentMavenEnvironment()
+    const jenvVersions = listJenvVersions()
+    const mavenEnvironments = listMavenEnvironments()
+    const projectOptions = jenvVersions
+
+    const globalJDKCard = makePanelCard($.NSMakeRect(0, 178, 320, 56))
+    const projectJDKCard = makePanelCard($.NSMakeRect(0, 78, 320, 88))
+    const mavenCard = makePanelCard($.NSMakeRect(0, 10, 320, 56))
+    addEnvironmentRow(globalJDKCard, panelText('globalJDK'), globalJDK, jenvVersions, 'selectGlobalJDK:', 0)
+    addEnvironmentRow(mavenCard, panelText('maven'), mavenEnvironment, mavenEnvironments, 'selectMaven:', 0)
+
+    const projectTitle = makePanelLabel(panelText('projectJDK'), $.NSMakeRect(16, 64, 120, 16), 12, true)
+    const projectPathLabel = makePanelPathLabel(selectedProjectPath || panelText('notSelected'), $.NSMakeRect(16, 46, 168, 12))
+    const chooseProjectButton = makePanelButton(panelText('chooseProject'), 'chooseProject:', $.NSMakeRect(184, 42, 120, 28))
+    const projectPopup = $.NSPopUpButton.alloc.initWithFrame($.NSMakeRect(16, 8, 288, 28))
+    projectPopup.addItemsWithTitles(projectOptions)
+    projectPopup.selectItemWithTitle(projectJDK)
+    projectPopup.target = delegate
+    projectPopup.action = 'selectProjectJDK:'
+    projectPopup.controlSize = $.NSControlSizeSmall
+    projectPopup.enabled = projectOptions.length > 0
+    projectJDKCard.contentView.addSubview(projectTitle)
+    projectJDKCard.contentView.addSubview(projectPathLabel)
+    projectJDKCard.contentView.addSubview(chooseProjectButton)
+    projectJDKCard.contentView.addSubview(projectPopup)
+    panelContentView.addSubview(globalJDKCard)
+    panelContentView.addSubview(projectJDKCard)
+    panelContentView.addSubview(mavenCard)
+}
+
+function addSettingsCard(title, control, frame) {
+    const card = makePanelCard(frame)
+    const titleLabel = makePanelLabel(title, $.NSMakeRect(16, 24, 160, 16), 12, true)
+    card.contentView.addSubview(titleLabel)
+    if (control) {
+        control.frame = $.NSMakeRect(frame.size.width - control.frame.size.width - 16, 8, control.frame.size.width, control.frame.size.height)
+        card.contentView.addSubview(control)
+    }
+    panelContentView.addSubview(card)
+}
+
+function addSettingsPathCard() {
+    const card = makePanelCard($.NSMakeRect(0, 10, 320, 80))
+    const title = makePanelLabel(panelText('paths'), $.NSMakeRect(16, 56, 120, 16), 12, true)
+    const jenvPathLabel = makePanelPathLabel(jenvPath, $.NSMakeRect(16, 34, 192, 12))
+    const jenvPathButton = makePanelButton(panelText('choose'), 'chooseJenvPath:', $.NSMakeRect(216, 30, 88, 24), 'jenv')
+    const mavenConfPathLabel = makePanelPathLabel(mavenGlobalConfPath, $.NSMakeRect(16, 8, 192, 12))
+    const mavenConfPathButton = makePanelButton(panelText('choose'), 'chooseMavenConfPath:', $.NSMakeRect(216, 4, 88, 24), 'maven')
+    card.contentView.addSubview(title)
+    card.contentView.addSubview(jenvPathLabel)
+    card.contentView.addSubview(jenvPathButton)
+    card.contentView.addSubview(mavenConfPathLabel)
+    card.contentView.addSubview(mavenConfPathButton)
+    panelContentView.addSubview(card)
+}
+
+function addTimestampCard(title, value, control, frame, editable) {
+    const card = makePanelCard(frame)
+    panelContentView.addSubview(card)
+    const titleY = frame.size.height - 28
+    const titleLabel = makePanelLabel(title, $.NSMakeRect(16, titleY, 120, 16), 12, true)
+    card.contentView.addSubview(titleLabel)
+
+    if (editable) {
+        const field = $.NSTextField.alloc.initWithFrame($.NSMakeRect(16, 8, frame.size.width - 32, 28))
+        field.placeholderString = panelText('inputPlaceholder')
+        field.font = $.NSFont.systemFontOfSize(12)
+        field.delegate = delegate
+        field.bezelStyle = $.NSTextFieldRoundedBezel
+        card.contentView.addSubview(field)
+        return field
+    }
+
+    if (control) {
+        control.frame = $.NSMakeRect(frame.size.width - control.frame.size.width - 16, 14, control.frame.size.width, control.frame.size.height)
+        card.contentView.addSubview(control)
+        return control
+    }
+
+    const valueLabel = makePanelLabel(value, $.NSMakeRect(16, 8, frame.size.width - 32, frame.size.height - 44), 13, false, $.NSColor.labelColor)
+    valueLabel.selectable = true
+    valueLabel.cell.wraps = true
+    card.contentView.addSubview(valueLabel)
+    return valueLabel
+}
+
+function buildPanelContent() {
+    if (panelRoute === 'environment') {
+        addEnvironmentSection()
+    } else if (panelRoute === 'tools') {
+        const timestampCard = makePanelCard($.NSMakeRect(0, 170, 320, 64))
+        const timestampTitle = makePanelLabel(panelText('timestamp'), $.NSMakeRect(16, 36, 184, 16), 12, true)
+        const openButton = makePanelButton(panelText('open'), 'openTimestampTool:', $.NSMakeRect(216, 18, 88, 28), 'timestamp')
+        timestampCard.contentView.addSubview(timestampTitle)
+        timestampCard.contentView.addSubview(openButton)
+        panelContentView.addSubview(timestampCard)
+    } else if (panelRoute === 'settings') {
+        const startupSwitch = $.NSSwitch.alloc.initWithFrame($.NSMakeRect(0, 0, 40, 22))
+        startupSwitch.state = loginItemEnabled ? 1 : 0
+        startupSwitch.target = delegate
+        startupSwitch.action = 'setLoginItemEnabled:'
+        addSettingsCard(panelText('startup'), startupSwitch, $.NSMakeRect(0, 190, 320, 44))
+
+        const languageControl = makeSegmentedControl(['中文', 'English'], 'setPanelLanguage:', $.NSMakeRect(0, 0, 128, 28), panelLanguage === 'en' ? 1 : 0)
+        addSettingsCard(panelText('language'), languageControl, $.NSMakeRect(0, 142, 320, 44))
+
+        const appearanceControl = makeSegmentedControl([panelText('system'), panelText('light'), panelText('dark')], 'setPanelAppearance:', $.NSMakeRect(0, 0, 160, 28), panelAppearance === 'light' ? 1 : panelAppearance === 'dark' ? 2 : 0)
+        addSettingsCard(panelText('appearance'), appearanceControl, $.NSMakeRect(0, 94, 320, 44))
+
+        addSettingsPathCard()
+    } else if (panelRoute === 'timestamp') {
+        timestampInputField = addTimestampCard(panelText('input'), '', null, $.NSMakeRect(0, 170, 320, 64), true)
+        timestampInputField.stringValue = timestampInput
+
+        const unitControl = makeSegmentedControl([panelText('seconds'), panelText('milliseconds')], 'setTimestampUnit:', $.NSMakeRect(0, 0, 128, 28), timestampUnit === 'milliseconds' ? 1 : 0)
+        addTimestampCard(panelText('unit'), '', unitControl, $.NSMakeRect(0, 90, 320, 64), false)
+
+        timestampResultField = addTimestampCard(panelText('result'), timestampResult, null, $.NSMakeRect(0, 10, 320, 64), false)
+        updateTimestampResult()
+    }
+}
+
+function rebuildPanelContent() {
+    const route = panelRoute
+    const previousContentView = panelContentViews[route] || panelContentView
+    const replacementView = createPanelContentView(route)
+    replacementView.hidden = false
+    panelView.addSubview(replacementView)
+    if (previousContentView) {
+        previousContentView.performSelector('removeFromSuperview')
+    }
+    panelContentViews[route] = replacementView
+    panelContentView = replacementView
+}
+
+function createPanelContentView(route) {
+    const previousRoute = panelRoute
+    const previousContentView = panelContentView
+    panelRoute = route
+    panelContentView = $.NSView.alloc.initWithFrame($.NSMakeRect(20, 42, 320, 234))
+    buildPanelContent()
+    const view = panelContentView
+    panelRoute = previousRoute
+    panelContentView = previousContentView
+    return view
+}
+
+function rebuildAllPanelContent() {
+    const routes = ['environment', 'tools', 'settings', 'timestamp']
+    for (const route of routes) {
+        const replacementView = createPanelContentView(route)
+        replacementView.hidden = route !== panelRoute
+        panelView.addSubview(replacementView)
+        const previousContentView = panelContentViews[route]
+        if (previousContentView) {
+            previousContentView.performSelector('removeFromSuperview')
+        }
+        panelContentViews[route] = replacementView
+    }
+    panelContentView = panelContentViews[panelRoute]
+}
+
+function refreshPanelAfterStateChange() {
+    rebuildMenu()
+    rebuildAllPanelContent()
+}
+
+function switchPanelRoute(route) {
+    panelRoute = route
+    layoutPanelForRoute(route)
+    for (const key in panelContentViews) {
+        panelContentViews[key].hidden = key !== route
+    }
+    panelContentView = panelContentViews[route]
+    routeSegmentedControl.hidden = route === 'timestamp'
+    timestampBackButton.hidden = route !== 'timestamp'
+    timestampCopyButton.hidden = route !== 'timestamp'
+
+    if (route !== 'timestamp') {
+        routeSegmentedControl.setSelectedSegment(route === 'tools' ? 1 : route === 'settings' ? 2 : 0)
+        routeSegmentedControl.selectedSegmentBezelColor = $.NSColor.controlAccentColor
+    }
+
+}
+
+function initializePanel() {
+    app.mainMenu = makeEditMainMenu()
+    panelViewController.view = panelView
+    panel.contentViewController = panelViewController
+    panel.contentSize = $.NSMakeSize(360, 408)
+    panelViewController.preferredContentSize = $.NSMakeSize(360, 408)
+    panel.behavior = $.NSPopoverBehaviorTransient
+    panel.animates = true
+    applyPanelAppearance()
+
+    panelView.blendingMode = $.NSVisualEffectBlendingModeBehindWindow
+    panelView.material = $.NSVisualEffectMaterialWindowBackground
+    panelView.state = $.NSVisualEffectStateActive
+
+    currentEnvironmentCard = makePanelCard($.NSMakeRect(20, 328, 320, 64))
+    currentEnvironmentCard.fillColor = $.NSColor.secondarySystemFillColor
+    currentEnvironmentTitle = makePanelLabel(panelText('currentEnvironment'), $.NSMakeRect(16, 40, 160, 16), 12, true)
+    currentGlobalKeyLabel = makePanelLabel(panelText('globalJDK'), $.NSMakeRect(16, 24, 88, 12), 10, false, $.NSColor.secondaryLabelColor)
+    currentProjectKeyLabel = makePanelLabel(panelText('projectJDK'), $.NSMakeRect(112, 24, 88, 12), 10, false, $.NSColor.secondaryLabelColor)
+    currentMavenKeyLabel = makePanelLabel(panelText('maven'), $.NSMakeRect(208, 24, 88, 12), 10, false, $.NSColor.secondaryLabelColor)
+    currentGlobalValueLabel = makePanelLabel(currentGlobalJDK(), $.NSMakeRect(16, 5, 88, 16), 11, false)
+    currentProjectValueLabel = makePanelLabel(currentProjectJDK(), $.NSMakeRect(112, 5, 88, 16), 11, false)
+    currentMavenValueLabel = makePanelLabel(currentMavenEnvironment(), $.NSMakeRect(208, 5, 88, 16), 11, false)
+    currentEnvironmentCard.contentView.addSubview(currentEnvironmentTitle)
+    currentEnvironmentCard.contentView.addSubview(currentGlobalKeyLabel)
+    currentEnvironmentCard.contentView.addSubview(currentProjectKeyLabel)
+    currentEnvironmentCard.contentView.addSubview(currentMavenKeyLabel)
+    currentEnvironmentCard.contentView.addSubview(currentGlobalValueLabel)
+    currentEnvironmentCard.contentView.addSubview(currentProjectValueLabel)
+    currentEnvironmentCard.contentView.addSubview(currentMavenValueLabel)
+    panelView.addSubview(currentEnvironmentCard)
+
+    routeSegmentedControl = makeSegmentedControl([panelText('environment'), panelText('tools'), panelText('settings')], 'selectPanelRoute:', $.NSMakeRect(20, 288, 320, 28), 0)
+    panelView.addSubview(routeSegmentedControl)
+
+    timestampBackButton = makePanelButton(panelText('back'), 'switchPanelRoute:', $.NSMakeRect(20, 288, 72, 28), 'tools')
+    timestampBackButton.hidden = true
+    panelView.addSubview(timestampBackButton)
+
+    rebuildAllPanelContent()
+
+    bottomActionView = $.NSView.alloc.initWithFrame($.NSMakeRect(20, 14, 320, 28))
+    timestampCopyButton = makePanelButton(panelText('copy'), 'copyTimestampResult:', $.NSMakeRect(0, 0, 72, 28))
+    timestampCopyButton.hidden = true
+    quitButton = makePanelButton(panelText('quit'), 'quit:', $.NSMakeRect(248, 0, 72, 28), 'quit')
+    bottomActionView.addSubview(timestampCopyButton)
+    bottomActionView.addSubview(quitButton)
+    panelView.addSubview(bottomActionView)
+
+    statusItem.button.target = delegate
+    statusItem.button.action = 'togglePanel:'
+    updateCurrentEnvironmentCard()
+    switchPanelRoute(panelRoute)
+}
+
 function rebuildMenu() {
     statusMenu.removeAllItems
+    updateCurrentEnvironmentCard()
 
     const jenvVersions = listJenvVersions()
     const jenvAvailable = jenvVersions.length > 0
@@ -397,7 +990,6 @@ function rebuildMenu() {
     quitItem.target = delegate
     statusMenu.addItem(quitItem)
 
-    statusItem.menu = statusMenu
     logLine('MENU_ITEMS=' + statusMenu.numberOfItems + ', STATUS_MENU_SET=yes')
     logLine('MENU_TITLE=' + menuTitle)
     logLine('CURRENT_STATE=Global JDK: ' + globalJDK + ', Project Path: ' + (selectedProjectPath ? selectedProjectPath : 'not selected') + ', Project JDK: ' + projectJDK + ', Maven: ' + mavenEnvironment)
@@ -420,18 +1012,23 @@ ObjC.registerSubclass({
             types: ['void', ['id']],
             implementation: function (sender) {
                 setGlobalJDK(ObjC.unwrap(sender.title))
-                rebuildMenu()
+                refreshPanelAfterStateChange()
             }
         },
         'selectProjectJDK:': {
             types: ['void', ['id']],
             implementation: function (sender) {
+                if (ObjC.unwrap(sender.title) === panelText('chooseProject')) {
+                    chooseProject()
+                    refreshPanelAfterStateChange()
+                    return
+                }
                 if (!selectedProjectPath) {
                     chooseProject()
                 }
                 if (selectedProjectPath) {
                     setProjectJDK(ObjC.unwrap(sender.title))
-                    rebuildMenu()
+                    refreshPanelAfterStateChange()
                 }
             }
         },
@@ -439,47 +1036,130 @@ ObjC.registerSubclass({
             types: ['void', ['id']],
             implementation: function (sender) {
                 setMavenEnvironment(ObjC.unwrap(sender.title))
-                rebuildMenu()
+                refreshPanelAfterStateChange()
             }
         },
         'chooseProject:': {
             types: ['void', ['id']],
             implementation: function (sender) {
                 chooseProject()
-                rebuildMenu()
+                refreshPanelAfterStateChange()
             }
         },
         'chooseJenvPath:': {
             types: ['void', ['id']],
             implementation: function (sender) {
                 chooseJenvPath()
-                rebuildMenu()
+                refreshPanelAfterStateChange()
             }
         },
         'chooseMavenConfPath:': {
             types: ['void', ['id']],
             implementation: function (sender) {
                 chooseMavenConfPath()
-                rebuildMenu()
+                refreshPanelAfterStateChange()
             }
         },
         'resetPaths:': {
             types: ['void', ['id']],
             implementation: function (sender) {
                 resetPaths()
-                rebuildMenu()
+                refreshPanelAfterStateChange()
             }
         },
         'refresh:': {
             types: ['void', ['id']],
             implementation: function (sender) {
-                rebuildMenu()
+                refreshPanelAfterStateChange()
             }
         },
         'menuNeedsUpdate:': {
             types: ['void', ['id']],
             implementation: function (sender) {
                 rebuildMenu()
+            }
+        },
+        'togglePanel:': {
+            types: ['void', ['id']],
+            implementation: function (sender) {
+                if (panel.isShown) {
+                    panel.close()
+                } else {
+                    applyPanelAppearance()
+                    refreshPanelAfterStateChange()
+                    panel.showRelativeToRectOfViewPreferredEdge($.NSZeroRect, statusItem.button, $.NSMinYEdge)
+                }
+            }
+        },
+        'switchPanelRoute:': {
+            types: ['void', ['id']],
+            implementation: function (sender) {
+                switchPanelRoute(ObjC.unwrap(sender.identifier) || 'environment')
+            }
+        },
+        'selectPanelRoute:': {
+            types: ['void', ['id']],
+            implementation: function (sender) {
+                const segment = Number(routeSegmentedControl.selectedSegment)
+                switchPanelRoute(segment === 1 ? 'tools' : segment === 2 ? 'settings' : 'environment')
+            }
+        },
+        'openTimestampTool:': {
+            types: ['void', ['id']],
+            implementation: function (sender) {
+                switchPanelRoute('timestamp')
+            }
+        },
+        'setTimestampUnit:': {
+            types: ['void', ['id']],
+            implementation: function (sender) {
+                timestampUnit = Number(sender.selectedSegment) === 1 ? 'milliseconds' : 'seconds'
+                updateTimestampResult()
+            }
+        },
+        'setPanelLanguage:': {
+            types: ['void', ['id']],
+            implementation: function (sender) {
+                panelLanguage = Number(sender.selectedSegment) === 1 ? 'en' : 'zh-CN'
+                userDefaults.setObjectForKey(panelLanguage, 'language')
+                routeSegmentedControl.setLabelForSegment(panelText('environment'), 0)
+                routeSegmentedControl.setLabelForSegment(panelText('tools'), 1)
+                routeSegmentedControl.setLabelForSegment(panelText('settings'), 2)
+                timestampBackButton.title = panelText('back')
+                timestampCopyButton.title = panelText('copy')
+                quitButton.title = panelText('quit')
+                updateCurrentEnvironmentCard()
+                rebuildAllPanelContent()
+            }
+        },
+        'setPanelAppearance:': {
+            types: ['void', ['id']],
+            implementation: function (sender) {
+                const segment = Number(sender.selectedSegment)
+                panelAppearance = segment === 1 ? 'light' : segment === 2 ? 'dark' : 'system'
+                userDefaults.setObjectForKey(panelAppearance, 'appearance')
+                applyPanelAppearance()
+            }
+        },
+        'setLoginItemEnabled:': {
+            types: ['void', ['id']],
+            implementation: function (sender) {
+                setLoginItemEnabled(Number(sender.state) === 1)
+                sender.state = loginItemEnabled ? 1 : 0
+            }
+        },
+        'copyTimestampResult:': {
+            types: ['void', ['id']],
+            implementation: function (sender) {
+                const pasteboard = $.NSPasteboard.generalPasteboard
+                pasteboard.clearContents
+                pasteboard.writeObjects([$.NSString.stringWithString(timestampResult)])
+            }
+        },
+        'controlTextDidChange:': {
+            types: ['void', ['id']],
+            implementation: function (sender) {
+                updateTimestampResult()
             }
         },
         'quit:': {
@@ -495,6 +1175,7 @@ const delegate = $.EnvSwitcherDelegate.alloc.init
 statusMenu.delegate = delegate
 
 logLine('DELEGATE_READY')
+initializePanel()
 rebuildMenu()
 logLine('BEFORE_APP_RUN')
 app.run
