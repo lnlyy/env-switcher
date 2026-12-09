@@ -28,8 +28,23 @@ timestamp_geometry=(
     'input:$.NSMakeRect(0, 170, 320, 64), true'
     'unit:$.NSMakeRect(0, 90, 320, 64)'
     'result:$.NSMakeRect(0, 10, 320, 64)'
-    'editable-title:frame.size.height - 28'
-    'editable-field:$.NSMakeRect(16, 8, frame.size.width - 32, 28)'
+    'back-local:timestampBackButton.frame = $.NSMakeRect(0, 0, 72, 28)'
+    'back-in-bottom:bottomActionView.addSubview(timestampBackButton)'
+    'copy-action:runShell('\''printf %s '\'' + shellQuote(timestampResult) + '\'' | /usr/bin/pbcopy'\'')'
+    'result-copy:timestampResultField = addTimestampCard(panelText('\''result'\''), timestampResult, timestampCopyButton, $.NSMakeRect(0, 10, 320, 64), false)'
+    'copy-button:timestampCopyButton = makePanelButton(panelText('\''copy'\''), '\''copyTimestampResult:'\'', $.NSMakeRect(232, 18, 72, 28))'
+    'timestamp-row-title:$.NSMakeRect(16, titleY, 48, 16)'
+    'input-row-field:$.NSMakeRect(72, 18, frame.size.width - 88, 28)'
+    'result-row-value:$.NSMakeRect(72, valueY, valueWidth, 16)'
+    'result-value-width:valueWidth = frame.size.width - control.frame.size.width - 96'
+    'editable-title:let titleY = Math.round((frame.size.height - 16) / 2)'
+    'editable-field:$.NSMakeRect(72, 18, frame.size.width - 88, 28)'
+    'tools-title-center:$.NSMakeRect(16, 24, 184, 16)'
+    'timestamp-control-y:controlY = Math.round((frame.size.height - control.frame.size.height) / 2)'
+    'timestamp-title-center:titleY = controlY + Math.round((control.frame.size.height - 16) / 2)'
+    'timestamp-content-y:const contentY = route === '\''timestamp'\'' ? 64 : 42'
+    'timestamp-content-frame:$.NSMakeRect(20, route === '\''timestamp'\'' ? 64 : 42, 320, 234)'
+    'timestamp-value-y:valueY = control ? controlY + Math.round((control.frame.size.height - 16) / 2) : titleY'
 )
 
 environment_geometry=(
@@ -42,10 +57,12 @@ environment_geometry=(
 )
 
 settings_geometry=(
-    'startup-card:$.NSMakeRect(0, 190, 320, 44)'
-    'language-card:$.NSMakeRect(0, 142, 320, 44)'
-    'appearance-card:$.NSMakeRect(0, 94, 320, 44)'
+    'startup-card:$.NSMakeRect(0, 194, 320, 40)'
+    'language-card:$.NSMakeRect(0, 146, 320, 40)'
+    'appearance-card:$.NSMakeRect(0, 98, 320, 40)'
     'paths-card:$.NSMakeRect(0, 10, 320, 80)'
+    'settings-control-center:controlY = Math.round((frame.size.height - control.frame.size.height) / 2)'
+    'settings-title-center:titleY = controlY + Math.round((control.frame.size.height - 16) / 2)'
     'jenv-path-label:makePanelPathLabel(jenvPath, $.NSMakeRect(16, 34, 192, 12))'
     'maven-path-label:makePanelPathLabel(mavenGlobalConfPath, $.NSMakeRect(16, 8, 192, 12))'
 )
@@ -63,7 +80,7 @@ panel_style=(
     'header-frame:$.NSMakeRect(20, height - 80, 320, 64)'
     'fixed-height:const height = 408'
     'fixed-content:const contentHeight = 234'
-    'fixed-content-y:const contentY = 42'
+    'fixed-content-y:const contentY = route === '\''timestamp'\'' ? 64 : 42'
     'fixed-popover:panel.contentSize = $.NSMakeSize(360, 408)'
     'route-accent-refresh:routeSegmentedControl.selectedSegmentBezelColor = $.NSColor.controlAccentColor'
 )
@@ -82,6 +99,7 @@ panel_transition=(
     'content-builder:function buildPanelContent()'
     'route-cache:panelContentViews[route]'
     'route-switch-cache:panelContentViews[key].hidden = key !== route'
+    'route-switch-target-frame:panelContentViews[route].frame = $.NSMakeRect(20, contentY, 320, contentHeight)'
     'replacement-view:function createPanelContentView(route)'
     'replacement-add:panelView.addSubview(replacementView)'
     'replacement-remove:previousContentView.performSelector('\''removeFromSuperview'\'')'
@@ -96,6 +114,21 @@ for transition in "${panel_transition[@]}"; do
         exit 1
     fi
 done
+
+if ! awk "/'togglePanel:'/,/panel.showRelativeToRectOfViewPreferredEdge/" "$SOURCE" | grep -qF 'app.activateIgnoringOtherApps(true)'; then
+    echo 'Popover must activate the application before showing' >&2
+    exit 1
+fi
+
+if ! awk "/panel.showRelativeToRectOfViewPreferredEdge/,/^        },/" "$SOURCE" | grep -qF 'panel.contentViewController.view.window.makeKeyAndOrderFront(null)'; then
+    echo 'Popover window must become key after showing' >&2
+    exit 1
+fi
+
+if ! awk "/'togglePanel:'/,/^        },/" "$SOURCE" | grep -qF 'registerPanelEventMonitor'; then
+    echo 'Popover must close on outside clicks from other applications and the desktop' >&2
+    exit 1
+fi
 
 if awk '/^function rebuildPanelContent/,/^}/' "$SOURCE" | grep -qF 'clearView(panelContentView)'; then
     echo 'Panel content must be replaced atomically, not cleared while visible' >&2
@@ -135,6 +168,21 @@ for geometry in "${timestamp_geometry[@]}"; do
         exit 1
     fi
 done
+
+if awk '/^function addTimestampCard/,/^}/' "$SOURCE" | grep -qF 'return control'; then
+    echo 'Timestamp result field must be the value label, not the copy control' >&2
+    exit 1
+fi
+
+if awk '/'\''copyTimestampResult:'\''/,/'\''controlTextDidChange:'\''/' "$SOURCE" | grep -qF 'writeObjects'; then
+    echo 'Timestamp copy action must use the reliable pbcopy shell bridge' >&2
+    exit 1
+fi
+
+if awk '/'\''copyTimestampResult:'\''/,/'\''controlTextDidChange:'\''/' "$SOURCE" | grep -qE "runShell\\(shellQuote\\(timestampResult\\) \\+ ' \\| /usr/bin/pbcopy'\\)"; then
+    echo 'Timestamp copy payload must be printed before piping to pbcopy' >&2
+    exit 1
+fi
 
 for geometry in "${environment_geometry[@]}"; do
     label="${geometry%%:*}"

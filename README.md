@@ -14,6 +14,20 @@ A lightweight macOS menu bar app for switching jenv JDK versions and Maven setti
 - Keep Chinese/English, system/light/dark appearance, custom paths, and launch-at-login preferences.
 - Run as a native menu bar app without Electron, Node.js, or a full Xcode installation.
 
+## Interface
+
+![Environment route](images/1.png)
+
+Environment route.
+
+![Tools route](images/2.png)
+
+Tools route.
+
+![Settings route](images/3.png)
+
+Settings route.
+
 ## Requirements
 
 - macOS with a graphical session.

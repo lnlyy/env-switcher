@@ -115,6 +115,7 @@ let timestampInputField = null
 let timestampResultField = null
 let timestampInput = ''
 let timestampResult = '—'
+let panelEventMonitor = null
 
 function storedString(key, fallback) {
     const value = ObjC.unwrap(userDefaults.stringForKey(key))
@@ -601,11 +602,11 @@ function clearView(view) {
 function layoutPanelForRoute(route) {
     const contentHeight = 234
     const height = 408
-    const contentY = 42
+    const contentY = route === 'timestamp' ? 64 : 42
     currentEnvironmentCard.frame = $.NSMakeRect(20, height - 80, 320, 64)
     routeSegmentedControl.frame = $.NSMakeRect(20, height - 120, 320, 28)
-    timestampBackButton.frame = $.NSMakeRect(20, height - 120, 72, 28)
-    panelContentView.frame = $.NSMakeRect(20, contentY, 320, contentHeight)
+    timestampBackButton.frame = $.NSMakeRect(0, 0, 72, 28)
+    panelContentViews[route].frame = $.NSMakeRect(20, contentY, 320, contentHeight)
     bottomActionView.frame = $.NSMakeRect(20, 14, 320, 28)
 }
 
@@ -663,10 +664,16 @@ function addEnvironmentSection() {
 
 function addSettingsCard(title, control, frame) {
     const card = makePanelCard(frame)
-    const titleLabel = makePanelLabel(title, $.NSMakeRect(16, 24, 160, 16), 12, true)
+    let controlY = 8
+    let titleY = 24
+    if (control) {
+        controlY = Math.round((frame.size.height - control.frame.size.height) / 2)
+        titleY = controlY + Math.round((control.frame.size.height - 16) / 2)
+    }
+    const titleLabel = makePanelLabel(title, $.NSMakeRect(16, titleY, 160, 16), 12, true)
     card.contentView.addSubview(titleLabel)
     if (control) {
-        control.frame = $.NSMakeRect(frame.size.width - control.frame.size.width - 16, 8, control.frame.size.width, control.frame.size.height)
+        control.frame = $.NSMakeRect(frame.size.width - control.frame.size.width - 16, controlY, control.frame.size.width, control.frame.size.height)
         card.contentView.addSubview(control)
     }
     panelContentView.addSubview(card)
@@ -690,12 +697,17 @@ function addSettingsPathCard() {
 function addTimestampCard(title, value, control, frame, editable) {
     const card = makePanelCard(frame)
     panelContentView.addSubview(card)
-    const titleY = frame.size.height - 28
-    const titleLabel = makePanelLabel(title, $.NSMakeRect(16, titleY, 120, 16), 12, true)
+    let controlY = Math.round((frame.size.height - 28) / 2)
+    let titleY = Math.round((frame.size.height - 16) / 2)
+    if (control) {
+        controlY = Math.round((frame.size.height - control.frame.size.height) / 2)
+        titleY = controlY + Math.round((control.frame.size.height - 16) / 2)
+    }
+    const titleLabel = makePanelLabel(title, $.NSMakeRect(16, titleY, 48, 16), 12, true)
     card.contentView.addSubview(titleLabel)
 
     if (editable) {
-        const field = $.NSTextField.alloc.initWithFrame($.NSMakeRect(16, 8, frame.size.width - 32, 28))
+        const field = $.NSTextField.alloc.initWithFrame($.NSMakeRect(72, 18, frame.size.width - 88, 28))
         field.placeholderString = panelText('inputPlaceholder')
         field.font = $.NSFont.systemFontOfSize(12)
         field.delegate = delegate
@@ -705,12 +717,16 @@ function addTimestampCard(title, value, control, frame, editable) {
     }
 
     if (control) {
-        control.frame = $.NSMakeRect(frame.size.width - control.frame.size.width - 16, 14, control.frame.size.width, control.frame.size.height)
+        control.frame = $.NSMakeRect(frame.size.width - control.frame.size.width - 16, controlY, control.frame.size.width, control.frame.size.height)
         card.contentView.addSubview(control)
-        return control
     }
 
-    const valueLabel = makePanelLabel(value, $.NSMakeRect(16, 8, frame.size.width - 32, frame.size.height - 44), 13, false, $.NSColor.labelColor)
+    let valueWidth = frame.size.width - 88
+    if (control) {
+        valueWidth = frame.size.width - control.frame.size.width - 96
+    }
+    const valueY = control ? controlY + Math.round((control.frame.size.height - 16) / 2) : titleY
+    const valueLabel = makePanelLabel(value, $.NSMakeRect(72, valueY, valueWidth, 16), 13, false, $.NSColor.labelColor)
     valueLabel.selectable = true
     valueLabel.cell.wraps = true
     card.contentView.addSubview(valueLabel)
@@ -722,7 +738,7 @@ function buildPanelContent() {
         addEnvironmentSection()
     } else if (panelRoute === 'tools') {
         const timestampCard = makePanelCard($.NSMakeRect(0, 170, 320, 64))
-        const timestampTitle = makePanelLabel(panelText('timestamp'), $.NSMakeRect(16, 36, 184, 16), 12, true)
+        const timestampTitle = makePanelLabel(panelText('timestamp'), $.NSMakeRect(16, 24, 184, 16), 12, true)
         const openButton = makePanelButton(panelText('open'), 'openTimestampTool:', $.NSMakeRect(216, 18, 88, 28), 'timestamp')
         timestampCard.contentView.addSubview(timestampTitle)
         timestampCard.contentView.addSubview(openButton)
@@ -732,13 +748,13 @@ function buildPanelContent() {
         startupSwitch.state = loginItemEnabled ? 1 : 0
         startupSwitch.target = delegate
         startupSwitch.action = 'setLoginItemEnabled:'
-        addSettingsCard(panelText('startup'), startupSwitch, $.NSMakeRect(0, 190, 320, 44))
+        addSettingsCard(panelText('startup'), startupSwitch, $.NSMakeRect(0, 194, 320, 40))
 
         const languageControl = makeSegmentedControl(['中文', 'English'], 'setPanelLanguage:', $.NSMakeRect(0, 0, 128, 28), panelLanguage === 'en' ? 1 : 0)
-        addSettingsCard(panelText('language'), languageControl, $.NSMakeRect(0, 142, 320, 44))
+        addSettingsCard(panelText('language'), languageControl, $.NSMakeRect(0, 146, 320, 40))
 
         const appearanceControl = makeSegmentedControl([panelText('system'), panelText('light'), panelText('dark')], 'setPanelAppearance:', $.NSMakeRect(0, 0, 160, 28), panelAppearance === 'light' ? 1 : panelAppearance === 'dark' ? 2 : 0)
-        addSettingsCard(panelText('appearance'), appearanceControl, $.NSMakeRect(0, 94, 320, 44))
+        addSettingsCard(panelText('appearance'), appearanceControl, $.NSMakeRect(0, 98, 320, 40))
 
         addSettingsPathCard()
     } else if (panelRoute === 'timestamp') {
@@ -748,7 +764,7 @@ function buildPanelContent() {
         const unitControl = makeSegmentedControl([panelText('seconds'), panelText('milliseconds')], 'setTimestampUnit:', $.NSMakeRect(0, 0, 128, 28), timestampUnit === 'milliseconds' ? 1 : 0)
         addTimestampCard(panelText('unit'), '', unitControl, $.NSMakeRect(0, 90, 320, 64), false)
 
-        timestampResultField = addTimestampCard(panelText('result'), timestampResult, null, $.NSMakeRect(0, 10, 320, 64), false)
+        timestampResultField = addTimestampCard(panelText('result'), timestampResult, timestampCopyButton, $.NSMakeRect(0, 10, 320, 64), false)
         updateTimestampResult()
     }
 }
@@ -770,7 +786,7 @@ function createPanelContentView(route) {
     const previousRoute = panelRoute
     const previousContentView = panelContentView
     panelRoute = route
-    panelContentView = $.NSView.alloc.initWithFrame($.NSMakeRect(20, 42, 320, 234))
+    panelContentView = $.NSView.alloc.initWithFrame($.NSMakeRect(20, route === 'timestamp' ? 64 : 42, 320, 234))
     buildPanelContent()
     const view = panelContentView
     panelRoute = previousRoute
@@ -851,17 +867,16 @@ function initializePanel() {
     routeSegmentedControl = makeSegmentedControl([panelText('environment'), panelText('tools'), panelText('settings')], 'selectPanelRoute:', $.NSMakeRect(20, 288, 320, 28), 0)
     panelView.addSubview(routeSegmentedControl)
 
-    timestampBackButton = makePanelButton(panelText('back'), 'switchPanelRoute:', $.NSMakeRect(20, 288, 72, 28), 'tools')
+    timestampBackButton = makePanelButton(panelText('back'), 'switchPanelRoute:', $.NSMakeRect(0, 0, 72, 28), 'tools')
     timestampBackButton.hidden = true
-    panelView.addSubview(timestampBackButton)
 
+    timestampCopyButton = makePanelButton(panelText('copy'), 'copyTimestampResult:', $.NSMakeRect(232, 18, 72, 28))
+    timestampCopyButton.hidden = true
     rebuildAllPanelContent()
 
     bottomActionView = $.NSView.alloc.initWithFrame($.NSMakeRect(20, 14, 320, 28))
-    timestampCopyButton = makePanelButton(panelText('copy'), 'copyTimestampResult:', $.NSMakeRect(0, 0, 72, 28))
-    timestampCopyButton.hidden = true
+    bottomActionView.addSubview(timestampBackButton)
     quitButton = makePanelButton(panelText('quit'), 'quit:', $.NSMakeRect(248, 0, 72, 28), 'quit')
-    bottomActionView.addSubview(timestampCopyButton)
     bottomActionView.addSubview(quitButton)
     panelView.addSubview(bottomActionView)
 
@@ -869,6 +884,19 @@ function initializePanel() {
     statusItem.button.action = 'togglePanel:'
     updateCurrentEnvironmentCard()
     switchPanelRoute(panelRoute)
+    registerPanelEventMonitor()
+}
+
+function registerPanelEventMonitor() {
+    if (panelEventMonitor) {
+        return
+    }
+
+    panelEventMonitor = $.NSEvent.addGlobalMonitorForEventsMatchingMaskHandler($.NSEventMaskLeftMouseDown, function (event) {
+        if (panel.isShown) {
+            panel.close()
+        }
+    })
 }
 
 function rebuildMenu() {
@@ -1085,9 +1113,11 @@ ObjC.registerSubclass({
                 if (panel.isShown) {
                     panel.close()
                 } else {
+                    app.activateIgnoringOtherApps(true)
                     applyPanelAppearance()
                     refreshPanelAfterStateChange()
                     panel.showRelativeToRectOfViewPreferredEdge($.NSZeroRect, statusItem.button, $.NSMinYEdge)
+                    panel.contentViewController.view.window.makeKeyAndOrderFront(null)
                 }
             }
         },
@@ -1151,9 +1181,7 @@ ObjC.registerSubclass({
         'copyTimestampResult:': {
             types: ['void', ['id']],
             implementation: function (sender) {
-                const pasteboard = $.NSPasteboard.generalPasteboard
-                pasteboard.clearContents
-                pasteboard.writeObjects([$.NSString.stringWithString(timestampResult)])
+                runShell('printf %s ' + shellQuote(timestampResult) + ' | /usr/bin/pbcopy')
             }
         },
         'controlTextDidChange:': {
